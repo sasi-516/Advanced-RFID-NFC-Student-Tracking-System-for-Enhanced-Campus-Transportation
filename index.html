@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bus Tracking Admin</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%), url('https://www.transparenttextures.com/patterns/cubes.png');
+            color: #333;
+            line-height: 1.6;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            text-align: center;
+            padding: 20px;
+            background: #2c3e50;
+            color: white;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .toolbar {
+            background: #3498db;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-around;
+        }
+        .toolbar a, .toolbar button {
+            padding: 10px 20px;
+            background: white;
+            color: #3498db;
+            border: none;
+            border-radius: 5px;
+            text-decoration: none;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.3s;
+        }
+        .toolbar a:hover, .toolbar button:hover {
+            background: #2980b9;
+            color: white;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            flex: 1;
+        }
+        .form-container {
+            margin: 20px 0;
+            display: flex;
+            gap: 10px;
+        }
+        .form-container input[type="text"] {
+            padding: 10px;
+            font-size: 16px;
+            border: 2px solid #4CAF50;
+            border-radius: 5px;
+            flex: 1;
+        }
+        .form-container input[type="submit"], .form-container input[type="button"] {
+            padding: 10px 20px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .form-container input[type="submit"]:hover, .form-container input[type="button"]:hover {
+            background: #45a049;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border: 1px solid #ddd;
+        }
+        th {
+            background: #4CAF50;
+            color: white;
+        }
+        tr:nth-child(even) { background: #f2f2f2; }
+        #map-container {
+            height: 400px;
+            width: 100%;
+            margin: 20px 0;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            overflow: hidden;
+            display: none;
+        }
+        #map-container.active {
+            display: block;
+        }
+        #map-container iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        #stop-container, #coords {
+            display: none;
+        }
+        #stop-container.active, #coords.active {
+            display: block;
+        }
+        button {
+            padding: 10px 20px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px 0;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        .footer, .guidance {
+            background: #ecf0f1;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+            border: 1px solid #ddd;
+            text-align: center;
+        }
+        .footer ul {
+            list-style-type: none;
+            padding-left: 0;
+        }
+        .footer li {
+            margin: 5px 0;
+        }
+        a {
+            color: #3498db;
+            text-decoration: none;
+            margin-left: 10px; /* Added to space the link from the coordinates */
+            font-size: 0.9em; /* Slightly smaller font for the link */
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        .loader {
+            border: 8px solid #f3f3f3;
+            border-top: 8px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+            display: none;
+        }
+        #map-container.loading .loader {
+            display: block;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        @media (max-width: 600px) {
+            .form-container { flex-direction: column; }
+            .form-container input[type="text"] { width: 100%; }
+            .toolbar { flex-direction: column; gap: 10px; }
+            #coords a { display: block; margin-left: 0; margin-top: 5px; } /* Stack links on small screens */
+        }
+    </style>
+    <script>
+        let isMapActive = false;
+
+        function fetchLiveLocation() {
+            if (!isMapActive) {
+                console.log("Fetching bus live location...");
+                document.getElementById('map-container').classList.add('loading');
+                fetch('/get_live_location')
+                    .then(response => {
+                        if (!response.ok) throw new Error('Network response was not ok ' + response.statusText);
+                        return response.json();
+                    })
+                    .then(data => {
+                        console.log("Received bus location data:", data);
+                        if (data.latitude === 0.0 && data.longitude === 0.0) {
+                            console.warn("Received (0, 0) coordinates - checking GPS signal");
+                        }
+                        document.getElementById('live-lat').innerText = data.latitude.toFixed(6);
+                        document.getElementById('live-lon').innerText = data.longitude.toFixed(6);
+                        document.getElementById('map-frame').src = data.map_url;
+                        document.getElementById('maps-link-lat').href = data.maps_link;
+                        document.getElementById('maps-link-lon').href = data.maps_link;
+                        document.getElementById('map-container').classList.remove('loading');
+                        document.getElementById('map-container').classList.add('active');
+                        document.getElementById('stop-container').classList.add('active');
+                        document.getElementById('coords').classList.add('active');
+                        isMapActive = true;
+                    })
+                    .catch(error => {
+                        console.error('Error fetching bus live location:', error);
+                        document.getElementById('map-frame').src = "https://www.google.com/maps/embed?pb=!1m14!1m12!1m3!1d1!2d0!3d0!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!5e0!3m2!1sen!2sin!4v0";
+                        document.getElementById('live-lat').innerText = "0.000000";
+                        document.getElementById('live-lon').innerText = "0.000000";
+                        document.getElementById('map-container').classList.remove('loading');
+                        document.getElementById('map-container').classList.add('active');
+                        document.getElementById('stop-container').classList.add('active');
+                        document.getElementById('coords').classList.add('active');
+                    });
+            }
+        }
+
+        function stopLiveLocation() {
+            if (isMapActive) {
+                console.log("Stopping live bus location...");
+                document.getElementById('map-frame').src = "";
+                document.getElementById('live-lat').innerText = "0.000000";
+                document.getElementById('live-lon').innerText = "0.000000";
+                document.getElementById('map-container').classList.remove('active');
+                document.getElementById('stop-container').classList.remove('active');
+                document.getElementById('coords').classList.remove('active');
+                isMapActive = false;
+            }
+        }
+
+        function fetchBehavior(roll_number) {
+            fetch(`/behavior/${roll_number}`)
+                .then(response => response.text())
+                .then(data => {
+                    document.getElementById('behavior').innerText = data;
+                })
+                .catch(error => {
+                    console.error('Error fetching behavior:', error);
+                    document.getElementById('behavior').innerText = "Error analyzing behavior";
+                });
+        }
+
+        function fetchPrediction() {
+            window.location.href = '/predict';
+        }
+    </script>
+</head>
+<body>
+    <header>
+        <h1>Bus Tracking Admin Panel</h1>
+    </header>
+    <div class="toolbar">
+        <a href="javascript:void(0)" onclick="fetchPrediction()">Check Delay Prediction</a>
+        <button onclick="fetchLiveLocation()">Show Live Bus Location</button>
+        <button onclick="alert('For support, contact:\nPhone: +91 9548477409 (B. Sasi Kumar)')">Contact Us</button>
+    </div>
+    <div class="container">
+        <div class="form-container">
+            <form method="POST">
+                {{ form.hidden_tag() }}
+                {{ form.roll_number.label }} {{ form.roll_number(size=20) }} {{ form.submit() }} {{ form.reload() }}
+            </form>
+        </div>
+        {% if events %}
+            <h2>Travel History for {{ form.roll_number.data }}</h2>
+            <table>
+                <tr>
+                    <th>ID</th><th>Timestamp</th><th>Roll Number</th><th>Action</th><th>Latitude</th><th>Longitude</th>
+                </tr>
+                {% for event in events %}
+                <tr>
+                    <td>{{ event[0] }}</td><td>{{ event[1] }}</td><td>{{ event[2] }}</td><td>{{ event[3] or 'N/A' }}</td><td>{{ event[4] }}</td><td>{{ event[5] }}</td>
+                </tr>
+                {% endfor %}
+            </table>
+            <p>Student Behavior: <span id="behavior">Click 'Search' to analyze</span></p>
+            <script>if ('{{ form.roll_number.data }}') fetchBehavior('{{ form.roll_number.data }}');</script>
+        {% endif %}
+        <div id="map-container">
+            <iframe id="map-frame" src="" frameborder="0" allowfullscreen></iframe>
+            <div class="loader"></div>
+        </div>
+        <div id="stop-container">
+            <button onclick="stopLiveLocation()">Stop Live Bus Location</button>
+        </div>
+        <div id="coords">
+            <p>Latitude: <span id="live-lat">0.000000</span> <a id="maps-link-lat" href="" target="_blank">[Open in Maps]</a></p>
+            <p>Longitude: <span id="live-lon">0.000000</span> <a id="maps-link-lon" href="" target="_blank"></a></p>
+        </div>
+    </div>
+    <div class="footer">
+        <h2>About the Team</h2>
+        <p>This <strong> Advanced RFID/NFC Student Tracking System for Enhanced Campus Transportation</strong> was developed by a dedicated team of students:</p>
+        <ul>
+            <li>B. Sasi Kumar - 21KB1A0516</li>
+            <li>G. Vyshnavi - 21KB1A0550</li>
+            <li>G. Lakshmi Srinivas - 21KB1A0551</li>
+            <li>G. Thannmai - 21KB1A0557</li>
+        </ul>
+        <p>We extend our heartfelt gratitude to our project guide, <strong>Mr. CH. Vishnu Vardhana Reddy, M.Tech, [Ph.D]</strong>, Assistant Professor, Department of Computer Science and Engineering, for his esteemed guidance.</p>
+    </div>
+</body>
+</html>
